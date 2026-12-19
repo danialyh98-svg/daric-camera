@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta name="mrbd-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>مترجم دوربین عینک</title>
+<script id="hatch-space-target">
+  (() => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const root = document.documentElement;
+    const target = params.get("hatch_target");
+    if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+    const widget = params.get("hatch_view") === "widget";
+    root.dataset.hatchView = widget ? "widget" : "app";
+    if (widget) {
+      root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+      root.dataset.hatchInstance = params.get("hatch_instance") || "";
+      const sizes = ["small", "medium", "large", "watch", "watch_round"];
+      root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+      const style = document.createElement("style");
+      style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+      document.head.prepend(style);
+    }
+  })();
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: #000; color: #fff; }
+  body {
+    font-family: Vazirmatn, Tahoma, system-ui, sans-serif;
+    min-height: 100dvh;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  button { font-family: inherit; cursor: pointer; min-height: 48px; }
+  button:focus-visible { outline: 4px solid #ffd166; outline-offset: 3px; }
+
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px 16px 28px; display: flex; flex-direction: column; gap: 14px; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .status {
+    display: inline-flex; align-items: center; gap: 9px;
+    background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 999px; padding: 8px 16px; font-size: 18px; font-weight: 700; line-height: 1.4;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #8a8a93; flex: none; }
+  .dot.live { background: #34d399; box-shadow: 0 0 0 5px rgba(52,211,153,.18); }
+  .dot.busy { background: #ffd166; box-shadow: 0 0 0 5px rgba(255,209,102,.18); animation: pulse 1s infinite alternate; }
+  .dot.err { background: #f87171; box-shadow: 0 0 0 5px rgba(248,113,113,.18); }
+  @keyframes pulse { from { opacity: .45; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
+  .ver { color: #9a9aa3; font-size: 14px; font-weight: 700; direction: ltr; }
+
+  .intro {
+    background: rgba(22,22,28,.94); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 26px; padding: 22px 22px 18px;
+  }
+  .intro h1 { margin: 0 0 10px; font-size: 34px; line-height: 1.35; font-weight: 900; }
+  .intro p { margin: 0 0 8px; font-size: 20px; line-height: 1.9; color: #e8e8ee; }
+  .intro p.small { font-size: 17px; color: #b9b9c4; }
+
+  .previewBox {
+    position: relative; border-radius: 26px; overflow: hidden; background: #101014;
+    border: 1px solid rgba(255,255,255,.16); aspect-ratio: 4 / 3; display: none;
+  }
+  .previewBox.on { display: block; }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .frameHint {
+    position: absolute; inset: 12% 8%; border: 3px dashed rgba(255,209,102,.85);
+    border-radius: 18px; pointer-events: none;
+  }
+  .frameHint span {
+    position: absolute; top: -16px; right: 14px; background: #ffd166; color: #111;
+    font-size: 14px; font-weight: 800; padding: 2px 10px; border-radius: 999px;
+  }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btnMain {
+    flex: 1 1 100%; border: 0; border-radius: 999px; padding: 16px 22px;
+    background: #ffd166; color: #141414; font-size: 26px; font-weight: 900; line-height: 1.4;
+  }
+  .btnMain:active { transform: scale(.99); }
+  .btnMain:disabled { opacity: .55; cursor: wait; }
+  .btnSide {
+    flex: 1 1 0; border-radius: 999px; padding: 12px 16px; font-size: 19px; font-weight: 800;
+    background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.22);
+  }
+  .hidden { display: none !important; }
+
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: rgba(18,18,24,.95); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 26px; padding: 18px 20px 16px;
+  }
+  .card .orig {
+    direction: ltr; text-align: left; color: #aeb0ba; font-size: 17px; line-height: 1.55;
+    margin: 0 0 10px; white-space: pre-wrap; word-break: break-word;
+    font-family: system-ui, sans-serif;
+  }
+  .card .fa { margin: 0; font-size: 32px; line-height: 1.75; font-weight: 800; white-space: pre-wrap; word-break: break-word; }
+  .card .meta { margin-top: 10px; color: #7e7e89; font-size: 14px; }
+  .card.old .fa { font-size: 24px; color: #d7d7de; }
+  .empty {
+    text-align: center; color: #a6a6b0; font-size: 20px; line-height: 1.9;
+    border: 1px dashed rgba(255,255,255,.22); border-radius: 26px; padding: 26px 18px;
+  }
+  .errBox {
+    background: rgba(80,18,18,.55); border: 1px solid rgba(248,113,113,.55);
+    border-radius: 22px; padding: 16px 18px; font-size: 19px; line-height: 1.9;
+  }
+  .hint { color: #8f8f9a; font-size: 16px; line-height: 1.9; text-align: center; margin: 0; }
+
+  /* ---- Glasses: 600x600, status + cards only ---- */
+  body.glasses { overflow: hidden; height: 100dvh; }
+  body.glasses .wrap { height: 100dvh; max-width: none; padding: 16px 20px; gap: 10px; }
+  body.glasses .intro { padding: 16px 20px 12px; }
+  body.glasses .intro h1 { font-size: 30px; margin-bottom: 6px; }
+  body.glasses .intro p { font-size: 19px; line-height: 1.65; margin-bottom: 5px; }
+  body.glasses .intro p.small { font-size: 16px; }
+  body.glasses .previewBox, body.glasses .hint, body.glasses .phoneOnly { display: none !important; }
+  body.glasses .cards { flex: 1; overflow: hidden; }
+  body.glasses .card { padding: 16px 20px 12px; }
+  body.glasses .card .fa { font-size: 38px; line-height: 1.65; }
+  body.glasses .card .orig { font-size: 18px; max-height: 3.2em; overflow: hidden; }
+  body.glasses .card.old .fa { font-size: 26px; }
+  body.glasses .card.old .orig { display: none; }
+  body.glasses .empty { font-size: 20px; line-height: 1.7; padding: 14px 16px; }
+  body.glasses .btnMain { font-size: 26px; padding: 11px 20px; }
+  body.glasses .status { font-size: 19px; padding: 6px 14px; }
+
+  @media (max-width: 480px) {
+    .intro h1 { font-size: 29px; }
+    .card .fa { font-size: 28px; }
+    .btnMain { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="topbar">
+    <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="statusText">آماده است</span></div>
+    <div class="ver">v1</div>
+  </div>
+
+  <section class="intro" id="intro">
+    <h1>هر متنی جلوت باشد، فارسی‌اش را می‌بینی</h1>
+    <p>دوربین باز می‌شود و هر چند ثانیه یک عکس از متن روبه‌رویت می‌گیرد؛ متن آلمانی یا انگلیسی خوانده و به فارسی ترجمه می‌شود.</p>
+    <p class="small">عکس‌ها ذخیره نمی‌شوند. فقط متن خوانده‌شده برای ترجمه فرستاده می‌شود. برای شروع، دکمه زیر را بزن و اجازه دوربین را بده.</p>
+  </section>
+
+  <div class="errBox hidden" id="errBox" role="alert"></div>
+
+  <div class="previewBox" id="previewBox">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="frameHint"><span>متن را داخل این کادر بگیر</span></div>
+  </div>
+
+  <div class="controls">
+    <button class="btnMain" id="mainBtn" type="button">شروع دوربین</button>
+    <button class="btnSide hidden" id="stopBtn" type="button">توقف دوربین</button>
+    <button class="btnSide phoneOnly" id="photoBtn" type="button">ترجمه از عکس گوشی</button>
+    <input class="hidden" id="fileInput" type="file" accept="image/*">
+  </div>
+
+  <section class="cards" id="cards" aria-live="polite">
+    <div class="empty" id="emptyBox">هنوز ترجمه‌ای نیست.<br>دوربین را شروع کن و رو به یک تابلو، منو یا نامه بگیر.</div>
+  </section>
+
+  <p class="hint">روی عینک: با نیشگون بند عصبی (Enter) همان لحظه متن خوانده می‌شود؛ خودکار هم هر چند ثانیه خوانده می‌شود.</p>
+</main>
+
+<canvas id="canvas" class="hidden"></canvas>
+
+<script>
+(function () {
+  "use strict";
+  var params = new URLSearchParams(location.search);
+  var isGlasses = params.get("glasses") === "1" ||
+    document.documentElement.dataset.hatchTarget === "display_glasses" ||
+    (window.innerWidth <= 620 && window.innerHeight <= 620 && Math.abs(window.innerWidth - window.innerHeight) <= 40);
+  if (isGlasses) document.body.classList.add("glasses");
+
+  var dot = document.getElementById("dot");
+  var statusText = document.getElementById("statusText");
+  var mainBtn = document.getElementById("mainBtn");
+  var stopBtn = document.getElementById("stopBtn");
+  var photoBtn = document.getElementById("photoBtn");
+  var fileInput = document.getElementById("fileInput");
+  var intro = document.getElementById("intro");
+  var errBox = document.getElementById("errBox");
+  var previewBox = document.getElementById("previewBox");
+  var video = document.getElementById("video");
+  var canvas = document.getElementById("canvas");
+  var cards = document.getElementById("cards");
+  var emptyBox = document.getElementById("emptyBox");
+
+  var stream = null;
+  var running = false;
+  var busy = false;
+  var timer = null;
+  var lastText = "";
+  var workerPromise = null;
+  var translateCache = {};
+  var historyPushed = false;
+
+  function setStatus(text, kind) {
+    statusText.textContent = text;
+    dot.className = "dot" + (kind ? " " + kind : "");
+  }
+  function showError(msg) {
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  }
+  function hideError() { errBox.classList.add("hidden"); errBox.textContent = ""; }
+
+  /* ---------- OCR ---------- */
+  function getWorker() {
+    if (!workerPromise) {
+      if (typeof Tesseract === "undefined") {
+        return Promise.reject(new Error("ocr-lib"));
+      }
+      workerPromise = Tesseract.createWorker(["deu", "eng"]).catch(function (e) {
+        workerPromise = null;
+        throw e;
+      });
+    }
+    return workerPromise;
+  }
+
+  function cleanText(raw) {
+    var lines = String(raw || "").split(/\n+/).map(function (l) { return l.trim(); })
+      .filter(function (l) {
+        var letters = (l.match(/[A-Za-zÄÖÜäöüß0-9]/g) || []).length;
+        return letters >= 3 && letters / Math.max(l.length, 1) > 0.45;
+      });
+    return lines.join("\n").replace(/[ \t]+/g, " ").trim();
+  }
+
+  function normalize(t) {
+    return t.toLowerCase().replace(/[^a-zäöüß0-9]+/gi, " ").trim();
+  }
+  function similarity(a, b) {
+    a = normalize(a); b = normalize(b);
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    var longer = a.length > b.length ? a : b;
+    var shorter = a.length > b.length ? b : a;
+    if (longer.indexOf(shorter) !== -1) return shorter.length / longer.length;
+    var prev = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return 1 - prev[b.length] / Math.max(a.length, b.length);
+  }
+
+  /* ---------- Translation: free keyless engines, rotation with fallback ---------- */
+  function chunkText(text, size) {
+    var parts = [], rest = text;
+    while (rest.length > size) {
+      var cut = rest.lastIndexOf("\n", size);
+      if (cut < size * 0.4) cut = rest.lastIndexOf(". ", size);
+      if (cut < size * 0.4) cut = rest.lastIndexOf(" ", size);
+      if (cut <= 0) cut = size;
+      parts.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) parts.push(rest);
+    return parts.filter(Boolean);
+  }
+
+  function fetchJson(url, ms) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 9000) : null;
+    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function (r) { if (t) clearTimeout(t); if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .catch(function (e) { if (t) clearTimeout(t); throw e; });
+  }
+
+  function viaGoogle(text) {
+    var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(text);
+    return fetchJson(url).then(function (data) {
+      var out = (data && data[0] || []).map(function (seg) { return seg && seg[0] ? seg[0] : ""; }).join("");
+      if (!out.trim()) throw new Error("empty");
+      return out.trim();
+    });
+  }
+  function viaLingva(text) {
+    var hosts = ["https://lingva.ml", "https://translate.plausibility.cloud", "https://lingva.thedaviddelta.com"];
+    var attempt = function (i) {
+      if (i >= hosts.length) return Promise.reject(new Error("lingva"));
+      return fetchJson(hosts[i] + "/api/v1/auto/fa/" + encodeURIComponent(text), 7000)
+        .then(function (data) {
+          if (!data || !data.translation || !data.translation.trim()) throw new Error("empty");
+          return data.translation.trim();
+        })
+        .catch(function () { return attempt(i + 1); });
+    };
+    return attempt(0);
+  }
+  function viaMyMemory(text) {
+    var chunks = chunkText(text, 420);
+    var results = [];
+    var step = function (i) {
+      if (i >= chunks.length) return Promise.resolve(results.join("\n"));
+      var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(chunks[i]) + "&langpair=de|fa";
+      return fetchJson(url).then(function (data) {
+        var out = data && data.responseData && data.responseData.translatedText;
+        if (!out || /QUERY LENGTH|INVALID|NO QUERY/i.test(out)) throw new Error("empty");
+        results.push(out.trim());
+        return step(i + 1);
+      });
+    };
+    return step(0);
+  }
+
+  function translate(text) {
+    var key = normalize(text);
+    if (translateCache[key]) return Promise.resolve(translateCache[key]);
+    var engines = [viaGoogle, viaLingva, viaMyMemory];
+    var attempt = function (i) {
+      if (i >= engines.length) return Promise.reject(new Error("translate"));
+      return engines[i](text).catch(function () { return attempt(i + 1); });
+    };
+    return attempt(0).then(function (fa) {
+      translateCache[key] = fa;
+      return fa;
+    });
+  }
+
+  /* ---------- Cards ---------- */
+  function addCard(original, fa) {
+    if (emptyBox && emptyBox.parentNode) emptyBox.parentNode.removeChild(emptyBox);
+    var olds = cards.querySelectorAll(".card");
+    olds.forEach(function (c) { c.classList.add("old"); });
+    var card = document.createElement("article");
+    card.className = "card";
+    var o = document.createElement("p"); o.className = "orig"; o.textContent = original;
+    var f = document.createElement("p"); f.className = "fa"; f.textContent = fa;
+    var m = document.createElement("div"); m.className = "meta";
+    var now = new Date();
+    m.textContent = "ساعت " + now.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+    card.appendChild(o); card.appendChild(f); card.appendChild(m);
+    cards.insertBefore(card, cards.firstChild);
+    var max = isGlasses ? 2 : 20;
+    var all = cards.querySelectorAll(".card");
+    for (var i = max; i < all.length; i++) all[i].parentNode.removeChild(all[i]);
+  }
+
+  /* ---------- Pipeline ---------- */
+  function processImage(source, w, h) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    setStatus("در حال خواندن متن…", "busy");
+    var scale = Math.min(1, 1400 / Math.max(w, 1));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    var ctx = canvas.getContext("2d");
+    ctx.filter = "grayscale(1) contrast(1.25)";
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    ctx.filter = "none";
+
+    return getWorker()
+      .then(function (worker) { return worker.recognize(canvas); })
+      .then(function (res) {
+        var text = cleanText(res && res.data && res.data.text);
+        var conf = res && res.data && typeof res.data.confidence === "number" ? res.data.confidence : 100;
+        if (!text || text.replace(/[^A-Za-zÄÖÜäöüß0-9]/g, "").length < 4 || conf < 30) {
+          setStatus("متنی دیده نشد", running ? "live" : "");
+          return null;
+        }
+        if (lastText && similarity(text, lastText) > 0.85) {
+          setStatus("همان متن قبلی است", running ? "live" : "");
+          return null;
+        }
+        setStatus("در حال ترجمه…", "busy");
+        return translate(text).then(function (fa) {
+          lastText = text;
+          hideError();
+          addCard(text, fa);
+          setStatus("ترجمه شد", running ? "live" : "");
+        });
+      })
+      .catch(function (e) {
+        if (e && e.message === "translate") {
+          showError("متن خوانده شد ولی ترجمه نشد. اینترنت را بررسی کن و دوباره بگیر.");
+          setStatus("ترجمه نشد", "err");
+        } else {
+          showError("خواندن متن نشد. اینترنت لازم است تا موتور خواندن متن بارگذاری شود؛ دوباره تلاش کن.");
+          setStatus("در حال خواندن ناموفق بود", "err");
+        }
+      })
+      .then(function () { busy = false; schedule(); });
+  }
+
+  function captureFrame() {
+    if (!running || busy || !video.videoWidth) return;
+    processImage(video, video.videoWidth, video.videoHeight);
+  }
+  function schedule() {
+    if (!running) return;
+    clearTimeout(timer);
+    timer = setTimeout(captureFrame, 4000);
+  }
+
+  /* ---------- Camera ---------- */
+  function startCamera() {
+    hideError();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("دوربین در دسترس نیست", "err");
+      showError("دوربین در دسترس نیست. روی عینک باید حالت توسعه‌دهنده (Developer Mode) روشن باشد و برنامه از آدرس اینترنتی خودش باز شود. روی گوشی هم با دکمه «ترجمه از عکس گوشی» می‌توانی عکس انتخاب کنی.");
+      return;
+    }
+    mainBtn.disabled = true;
+    setStatus("در حال باز کردن دوربین…", "busy");
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    }).then(function (s) {
+      stream = s;
+      video.srcObject = s;
+      return video.play();
+    }).then(function () {
+      running = true;
+      mainBtn.disabled = false;
+      mainBtn.textContent = "همین حالا متن را بخوان";
+      stopBtn.classList.remove("hidden");
+      intro.classList.add("hidden");
+      if (!isGlasses) previewBox.classList.add("on");
+      setStatus("دوربین روشن است؛ رو به متن بگیر", "live");
+      if (!historyPushed) { try { history.pushState({ cam: true }, ""); historyPushed = true; } catch (e) {} }
+      // Warm the OCR worker in the background, then first capture shortly after.
+      getWorker().catch(function () {});
+      clearTimeout(timer);
+      timer = setTimeout(captureFrame, 1200);
+      mainBtn.focus();
+    }).catch(function (e) {
+      mainBtn.disabled = false;
+      running = false;
+      setStatus("دوربین در دسترس نیست", "err");
+      if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
+        showError("اجازه دوربین داده نشد. دوباره «شروع دوربین» را بزن و اجازه بده. روی عینک، حالت توسعه‌دهنده (Developer Mode) هم باید روشن باشد.");
+      } else if (e && e.name === "NotFoundError") {
+        showError("دوربینی پیدا نشد. روی عینک حالت توسعه‌دهنده (Developer Mode) را روشن کن و دوباره تلاش کن.");
+      } else {
+        showError("دوربین باز نشد. حالت توسعه‌دهنده عینک و اتصال اینترنت را بررسی کن و دوباره تلاش کن.");
+      }
+    });
+  }
+
+  function stopCamera() {
+    running = false;
+    clearTimeout(timer);
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    video.srcObject = null;
+    previewBox.classList.remove("on");
+    stopBtn.classList.add("hidden");
+    intro.classList.remove("hidden");
+    mainBtn.textContent = "شروع دوربین";
+    setStatus("دوربین خاموش شد");
+    mainBtn.focus();
+  }
+
+  mainBtn.addEventListener("click", function () {
+    if (!running) startCamera();
+    else { clearTimeout(timer); captureFrame(); }
+  });
+  stopBtn.addEventListener("click", stopCamera);
+
+  photoBtn.addEventListener("click", function () { fileInput.click(); });
+  fileInput.addEventListener("change", function () {
+    var file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    hideError();
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      lastText = "";
+      processImage(img, img.naturalWidth, img.naturalHeight)
+        .then(function () { URL.revokeObjectURL(url); });
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      showError("این عکس باز نشد. یک عکس دیگر انتخاب کن.");
+      setStatus("عکس باز نشد", "err");
+    };
+    img.src = url;
+  });
+
+  /* Glasses input: arrows move focus, Enter (Neural Band pinch) activates / captures now. */
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && running && document.activeElement !== mainBtn && document.activeElement !== stopBtn) {
+      e.preventDefault();
+      clearTimeout(timer);
+      captureFrame();
+      return;
+    }
+    if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].indexOf(e.key) !== -1) {
+      var btns = Array.prototype.filter.call(
+        document.querySelectorAll("button"),
+        function (b) { return !b.classList.contains("hidden") && b.offsetParent !== null; }
+      );
+      if (!btns.length) return;
+      e.preventDefault();
+      var idx = btns.indexOf(document.activeElement);
+      var forward = (e.key === "ArrowDown" || e.key === "ArrowLeft");
+      var next = idx === -1 ? 0 : (idx + (forward ? 1 : -1) + btns.length) % btns.length;
+      btns[next].focus();
+    }
+  });
+
+  window.addEventListener("popstate", function () {
+    historyPushed = false;
+    if (running) stopCamera();
+  });
+  window.addEventListener("pagehide", function () {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+  });
+
+  mainBtn.focus();
+})();
+</script>
+</body>
+</html>
